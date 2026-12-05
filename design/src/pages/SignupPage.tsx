@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
+import MoigoLogo from '../components/MoigoLogo';
 import { API_BASE_URL } from '../lib/api';
+import TermsModal from '../components/TermsModal';
+import type { TermsKind } from '../data/terms';
 
 export default function SignupPage() {
   const { theme, mode, toggle } = useTheme();
@@ -16,6 +19,7 @@ export default function SignupPage() {
   const [privacyAgreed, setPrivacyAgreed] = useState(false);
   const [marketingAgreed, setMarketingAgreed] = useState(false);
   const [error, setError] = useState('');
+  const [openTerms, setOpenTerms] = useState<TermsKind | null>(null);
 
   const handleAllAgree = (checked: boolean) => {
     setAllAgreed(checked);
@@ -61,10 +65,28 @@ export default function SignupPage() {
       if (!res.ok) {
         setError(data.message || data.detail || '회원가입에 실패했습니다'); return;
       }
-      navigate('/login');
+      // 로그인 화면에서 가입 완료 안내를 띄우고 이메일을 미리 채운다
+      navigate('/login', { state: { signedUpEmail: email } });
     } catch {
       setError('서버 연결에 실패했습니다');
     }
+  };
+
+  // 줄을 누르면 체크가 바뀌므로, 보기는 클릭이 줄까지 올라가지 않게 막는다
+  const viewButton = (kind: TermsKind) => (
+    <span
+      role="button"
+      onClick={e => { e.stopPropagation(); setOpenTerms(kind); }}
+      style={{ fontSize: 12, color: theme.textMuted, textDecoration: 'underline', cursor: 'pointer', padding: '4px 0 4px 8px' }}
+    >
+      보기
+    </span>
+  );
+
+  const agreeTo: Record<TermsKind, () => void> = {
+    service: () => handleIndividualAgree(setTermsAgreed, true),
+    privacy: () => handleIndividualAgree(setPrivacyAgreed, true),
+    marketing: () => handleIndividualAgree(setMarketingAgreed, true),
   };
 
   const inputStyle = {
@@ -101,12 +123,9 @@ export default function SignupPage() {
 
       <div style={{ width: '100%', maxWidth: 400, padding: '40px 24px' }}>
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{
-            width: 52, height: 52, borderRadius: 14, background: theme.ai,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 20, color: theme.bg, fontWeight: 800,
-            margin: '0 auto 16px',
-          }}>AI</div>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
+            <MoigoLogo size={52} />
+          </div>
           <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em' }}>회원가입</div>
           <div style={{ fontSize: 14, color: theme.textMuted, marginTop: 6 }}>
             모이고와 함께 스마트한 모의투자를 시작하세요
@@ -209,7 +228,7 @@ export default function SignupPage() {
                 {termsAgreed && <span style={{ color: theme.bg, fontSize: 11, fontWeight: 800 }}>✓</span>}
               </div>
               <span style={{ flex: 1 }}>서비스 이용약관 동의 <span style={{ color: '#ef4444' }}>(필수)</span></span>
-              <span style={{ fontSize: 12, color: theme.textMuted }}>보기</span>
+              {viewButton('service')}
             </div>
 
             {/* 개인정보 수집 */}
@@ -227,7 +246,7 @@ export default function SignupPage() {
                 {privacyAgreed && <span style={{ color: theme.bg, fontSize: 11, fontWeight: 800 }}>✓</span>}
               </div>
               <span style={{ flex: 1 }}>개인정보 수집 및 이용 동의 <span style={{ color: '#ef4444' }}>(필수)</span></span>
-              <span style={{ fontSize: 12, color: theme.textMuted }}>보기</span>
+              {viewButton('privacy')}
             </div>
 
             {/* 마케팅 수신 */}
@@ -245,7 +264,7 @@ export default function SignupPage() {
                 {marketingAgreed && <span style={{ color: theme.bg, fontSize: 11, fontWeight: 800 }}>✓</span>}
               </div>
               <span style={{ flex: 1 }}>마케팅 수신 동의 <span style={{ color: theme.textMuted }}>(선택)</span></span>
-              <span style={{ fontSize: 12, color: theme.textMuted }}>보기</span>
+              {viewButton('marketing')}
             </div>
           </div>
 
@@ -278,6 +297,10 @@ export default function SignupPage() {
           </span>
         </div>
       </div>
+
+      {openTerms && (
+        <TermsModal kind={openTerms} onClose={() => setOpenTerms(null)} onAgree={agreeTo[openTerms]} />
+      )}
     </div>
   );
 }

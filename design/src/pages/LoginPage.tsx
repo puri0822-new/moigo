@@ -1,13 +1,16 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
+import MoigoLogo from '../components/MoigoLogo';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
   const { theme, mode, toggle } = useTheme();
   const { loginWithEmail, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  // 회원가입 화면에서 넘어왔으면 가입한 이메일이 들어 있다
+  const signedUpEmail = (useLocation().state as { signedUpEmail?: string } | null)?.signedUpEmail;
+  const [email, setEmail] = useState(signedUpEmail ?? '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -56,12 +59,9 @@ export default function LoginPage() {
 
       <div style={{ width: '100%', maxWidth: 400, padding: '0 24px' }}>
         <div style={{ textAlign: 'center', marginBottom: 40 }}>
-          <div style={{
-            width: 52, height: 52, borderRadius: 14, background: theme.ai,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 20, color: theme.aiText, fontWeight: 800,
-            margin: '0 auto 16px',
-          }}>AI</div>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
+            <MoigoLogo size={52} />
+          </div>
           <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-0.02em' }}>모이고</div>
           <div style={{ fontSize: 14, color: theme.textMuted, marginTop: 6 }}>
             AI가 함께하는 스마트 모의매매
@@ -73,6 +73,16 @@ export default function LoginPage() {
           borderRadius: 16, padding: 28,
           display: 'flex', flexDirection: 'column', gap: 16,
         }}>
+          {signedUpEmail && (
+            <div role="status" style={{
+              background: theme.aiSoft, border: `1px solid ${theme.ai}`, borderRadius: 10,
+              padding: '12px 14px', textAlign: 'center', lineHeight: 1.5,
+            }}>
+              <div style={{ fontSize: 14, fontWeight: 800 }}>🎉 회원가입이 완료되었습니다!</div>
+              <div style={{ fontSize: 13, color: theme.textMuted }}>모이고와 함께하게 되어 기뻐요. 로그인해 주세요.</div>
+            </div>
+          )}
+
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label style={{ fontSize: 13, fontWeight: 600, color: theme.textMuted }}>이메일</label>
             <input
