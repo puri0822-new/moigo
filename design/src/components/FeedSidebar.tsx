@@ -44,8 +44,7 @@ export default function FeedSidebar() {
   );
   const note = (text: string) => <div style={{ fontSize: 12, color: theme.textMuted, padding: '6px 0' }}>{text}</div>;
   function list<T>(state: Loaded<T>, empty: string, render: (item: T, index: number) => React.ReactNode) {
-    if (state.status === 'loading') return note('불러오는 중...');
-    if (state.status === 'error') return note('불러오지 못했습니다');
+    if (state.status !== 'ready') return note(state.status === 'loading' ? '불러오는 중...' : '불러오지 못했습니다');
     if (state.items.length === 0) return note(empty);
     return <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{state.items.map(render)}</div>;
   }

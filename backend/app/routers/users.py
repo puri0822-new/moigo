@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user
 from app.core.security import hash_password, verify_password
-from app.core.uploads import AVATAR_DIR, AVATAR_URL_PREFIX
+from app.core.uploads import AVATARS, delete_image, save_image
 from app.database import get_db
 from app.models.user import User
 from app.schemas.common import ApiResponse
@@ -39,18 +39,6 @@ def _image_extension(data: bytes) -> str | None:
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
     return None
-
-
-def _avatar_file(avatar_url: str | None):
-    if not avatar_url or not avatar_url.startswith(f"{AVATAR_URL_PREFIX}/"):
-        return None
-    return AVATAR_DIR / avatar_url.rsplit("/", 1)[-1]
-
-
-def _delete_avatar_file(avatar_url: str | None) -> None:
-    path = _avatar_file(avatar_url)
-    if path and path.is_file():
-        path.unlink(missing_ok=True)
 
 
 @router.get("/me", response_model=ApiResponse[MyProfile])
@@ -90,15 +78,13 @@ async def upload_avatar(
     if not extension:
         raise HTTPException(status_code=400, detail="JPG, PNG, WebP 사진만 올릴 수 있습니다")
 
-    name = f"{uuid4().hex}.{extension}"
-    AVATAR_DIR.mkdir(parents=True, exist_ok=True)
-    (AVATAR_DIR / name).write_bytes(data)
+    url = await save_image(AVATARS, f"{uuid4().hex}.{extension}", data, extension)
 
     old = user.avatar_url
-    user.avatar_url = f"{AVATAR_URL_PREFIX}/{name}"
+    user.avatar_url = url
     db.commit()
     db.refresh(user)
-    _delete_avatar_file(old)
+    delete_image(AVATARS, old)
 
     return ApiResponse(success=True, data=_profile(user), message="프로필 사진을 올렸습니다")
 
@@ -109,7 +95,7 @@ def delete_avatar(user: User = Depends(get_current_user), db: Session = Depends(
     user.avatar_url = None
     db.commit()
     db.refresh(user)
-    _delete_avatar_file(old)
+    delete_image(AVATARS, old)
     return ApiResponse(success=True, data=_profile(user), message="프로필 사진을 삭제했습니다")
 
 
@@ -137,5 +123,5 @@ def withdraw(body: WithdrawRequest, user: User = Depends(get_current_user), db: 
     # 계좌·주문·보유 종목·피드 글·좋아요·댓글은 DB의 ON DELETE CASCADE로 함께 지워진다
     db.delete(user)
     db.commit()
-    _delete_avatar_file(avatar_url)
+    delete_image(AVATARS, avatar_url)
     return ApiResponse(success=True, data=None, message="회원 탈퇴가 완료되었습니다")

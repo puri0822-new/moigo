@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user
-from app.core.uploads import POST_IMAGE_DIR, POST_IMAGE_URL_PREFIX
+from app.core.uploads import POSTS, delete_image, image_exists, save_image
 from app.database import get_db
 from app.models.community import Post, PostComment, PostLike
 from app.models.stock import Stock
@@ -30,10 +30,6 @@ def _image_extension(data: bytes) -> str | None:
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
     return None
-
-
-def _image_path(image_url: str):
-    return POST_IMAGE_DIR / image_url.rsplit("/", 1)[-1]
 
 
 PostSort = Literal["latest", "oldest", "popular"]
@@ -89,7 +85,7 @@ def _check_image(db: Session, image_url: str | None, post_id: int | None = None)
     (다른 글의 사진 경로를 붙였다가 자기 글을 지워 남의 사진 파일을 지우는 일을 막는다)"""
     if image_url is None:
         return
-    if not _image_path(image_url).is_file():
+    if not image_exists(POSTS, image_url):
         raise HTTPException(status_code=400, detail="사진을 찾을 수 없습니다. 다시 올려주세요")
     used = db.query(Post.id).filter(Post.image_url == image_url, Post.id != post_id).first()
     if used:
@@ -182,11 +178,9 @@ async def upload_post_image(
     if not extension:
         raise HTTPException(status_code=400, detail="JPG, PNG, WebP 사진만 올릴 수 있습니다")
 
-    name = f"{uuid4().hex}.{extension}"
-    POST_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
-    (POST_IMAGE_DIR / name).write_bytes(data)
+    image_url = await save_image(POSTS, f"{uuid4().hex}.{extension}", data, extension)
 
-    return {"success": True, "data": {"image_url": f"{POST_IMAGE_URL_PREFIX}/{name}"}, "message": "사진을 올렸습니다"}
+    return {"success": True, "data": {"image_url": image_url}, "message": "사진을 올렸습니다"}
 
 
 @router.post("", status_code=201)
@@ -228,7 +222,7 @@ def update_post(
     post.image_url = body.image_url
     db.commit()
     if old_image and old_image != body.image_url:
-        _image_path(old_image).unlink(missing_ok=True)
+        delete_image(POSTS, old_image)
 
     return {"success": True, "data": _load_posts(db, current_user, Post.id == post_id)[0], "message": "글을 수정했습니다"}
 
@@ -247,7 +241,7 @@ def delete_post(
     db.delete(post)
     db.commit()
     if image_url:
-        _image_path(image_url).unlink(missing_ok=True)
+        delete_image(POSTS, image_url)
     return {"success": True, "data": None, "message": "글을 삭제했습니다"}
 
 
