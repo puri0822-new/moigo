@@ -16,7 +16,7 @@ interface SearchStock {
 
 export default function Header() {
   const { theme, mode, toggle } = useTheme();
-  const { logout, nickname, avatarUrl } = useAuth();
+  const { logout, nickname, avatarUrl, isGuest } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [query, setQuery] = useState('');
@@ -179,6 +179,29 @@ export default function Header() {
           <span>{mode === 'dark' ? '🌙' : '☀️'}</span>
           <span>{mode === 'dark' ? '다크' : '라이트'}</span>
         </div>
+        {isGuest ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 12, color: theme.textMuted }}>둘러보는 중</span>
+            <div
+              onClick={() => navigate('/login')}
+              style={{
+                padding: '7px 14px', borderRadius: 8, border: `1px solid ${theme.border}`,
+                fontSize: 13, fontWeight: 700, cursor: 'pointer',
+              }}
+            >
+              로그인
+            </div>
+            <div
+              onClick={() => navigate('/signup')}
+              style={{
+                padding: '7px 14px', borderRadius: 8, background: theme.ai, color: theme.aiText,
+                fontSize: 13, fontWeight: 700, cursor: 'pointer',
+              }}
+            >
+              회원가입
+            </div>
+          </div>
+        ) : (<>
         <NotificationBell />
         <div style={{ position: 'relative' }}>
           <div onClick={() => setProfileOpen(prev => !prev)} style={{ cursor: 'pointer' }}>
@@ -248,6 +271,7 @@ export default function Header() {
             </>
           )}
         </div>
+        </>)}
       </div>
     </div>
   );

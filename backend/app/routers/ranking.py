@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core import toss_client
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_optional_user
 from app.database import get_db
 from app.models.account import Account
 from app.models.holding import Holding
@@ -33,7 +33,7 @@ async def _current_prices(codes: list[str]) -> dict[str, int]:
 @router.get("")
 async def get_ranking(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User | None = Depends(get_optional_user),
 ):
     accounts = db.query(User, Account).join(Account, Account.user_id == User.id).all()
     holdings = db.query(Holding, Stock).join(Stock, Stock.id == Holding.stock_id).all()
@@ -69,7 +69,7 @@ async def get_ranking(
                 {"name": x["name"], "code": x["code"], "profit_rate": x["profit_rate"]}
                 for x in user_holdings[:TOP_HOLDINGS]
             ],
-            "is_me": user.id == current_user.id,
+            "is_me": current_user is not None and user.id == current_user.id,
         })
 
     # 총 자산이 같으면 먼저 가입한 사용자가 위
@@ -98,7 +98,7 @@ async def _closes_on(codes: list[str], day: str) -> dict[str, int]:
 async def get_weekly_ranking(
     limit: int = Query(default=5, ge=1, le=50),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User | None = Depends(get_optional_user),
 ):
     """최근 7일 동안 번 금액 순위. 자산 기록을 따로 쌓지 않으므로, 최근 7일 주문을 되돌려
     7일 전의 현금·보유 수량을 구하고 당시 종가로 평가한 총 자산과 지금을 비교한다."""
@@ -150,7 +150,7 @@ async def get_weekly_ranking(
             "is_demo": user.is_demo,
             "profit_amount": profit,
             "profit_rate": round(profit / asset_then * 100, 2) if asset_then > 0 else 0.0,
-            "is_me": user.id == current_user.id,
+            "is_me": current_user is not None and user.id == current_user.id,
         })
 
     rows.sort(key=lambda r: (-r["profit_amount"], r["user_id"]))

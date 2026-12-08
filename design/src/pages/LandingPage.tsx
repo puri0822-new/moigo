@@ -236,7 +236,7 @@ const aiPreviews = [
 
 export default function LandingPage() {
   const { theme, mode, toggle } = useTheme();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, startGuest } = useAuth();
   const navigate = useNavigate();
   const [showLogin, setShowLogin] = useState(false);
 
@@ -313,16 +313,29 @@ export default function LandingPage() {
           <div style={{ fontSize: 16, color: 'rgba(255,255,255,0.75)', lineHeight: 1.7, marginBottom: 36 }}>
             실제 시장 데이터 기반으로 AI와 함께<br />리스크 없이 투자 전략을 연습해보세요.
           </div>
-          <div
-            onClick={() => setShowLogin(true)}
-            style={{
-              display: 'inline-block', padding: '14px 32px', borderRadius: 12,
-              background: '#fff', color: '#4F6EF7',
-              fontSize: 15, fontWeight: 800, cursor: 'pointer',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.2)',
-            }}
-          >
-            지금 시작하기 →
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+            <div
+              onClick={() => setShowLogin(true)}
+              style={{
+                display: 'inline-block', padding: '14px 32px', borderRadius: 12,
+                background: '#fff', color: '#4F6EF7',
+                fontSize: 15, fontWeight: 800, cursor: 'pointer',
+                boxShadow: '0 4px 20px rgba(0,0,0,0.2)',
+              }}
+            >
+              지금 시작하기 →
+            </div>
+            <div
+              onClick={() => { startGuest(); navigate('/dashboard'); }}
+              style={{
+                display: 'inline-block', padding: '14px 28px', borderRadius: 12,
+                background: 'rgba(255,255,255,0.12)', color: '#fff',
+                border: '1px solid rgba(255,255,255,0.45)',
+                fontSize: 15, fontWeight: 700, cursor: 'pointer',
+              }}
+            >
+              로그인 없이 둘러보기
+            </div>
           </div>
         </div>
 

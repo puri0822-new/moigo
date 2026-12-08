@@ -27,7 +27,7 @@ interface Props {
 
 export default function PostFeed({ stockId, stockName }: Props) {
   const { theme } = useTheme();
-  const { nickname, avatarUrl } = useAuth();
+  const { nickname, avatarUrl, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const [posts, setPosts] = useState<ApiPost[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -177,6 +177,7 @@ export default function PostFeed({ stockId, stockName }: Props) {
   };
 
   const handleLike = async (post: ApiPost) => {
+    if (!isAuthenticated) { navigate('/login'); return; }
     try {
       const res = await togglePostLike(post.id);
       patchPost(post.id, { liked: res.data.liked, like_count: res.data.like_count });
@@ -272,7 +273,11 @@ export default function PostFeed({ stockId, stockName }: Props) {
 
       {/* 글쓰기 창 열기: 입력창처럼 생긴 바를 누르면 작성 창이 뜬다 */}
       <div
-        onClick={() => { setComposeError(''); setComposerOpen(true); }}
+        // 둘러보기 중이면 글쓰기 대신 로그인으로 보낸다
+        onClick={() => {
+          if (!isAuthenticated) { navigate('/login'); return; }
+          setComposeError(''); setComposerOpen(true);
+        }}
         style={{
           display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
           padding: 6, borderRadius: 999,
@@ -281,13 +286,13 @@ export default function PostFeed({ stockId, stockName }: Props) {
       >
         <UserAvatar name={nickname || '?'} avatarUrl={avatarUrl} size={34} accent />
         <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: theme.textMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {draft.trim() ? draft : stockName ? `${stockName}에 대한 생각을 나눠보세요` : '투자 아이디어나 오늘의 매매를 나눠보세요'}
+          {!isAuthenticated ? '로그인하고 피드를 남겨보세요' : draft.trim() ? draft : stockName ? `${stockName}에 대한 생각을 나눠보세요` : '투자 아이디어나 오늘의 매매를 나눠보세요'}
         </span>
         <span style={{
           flexShrink: 0, padding: '8px 16px', borderRadius: 999,
           background: theme.ai, color: theme.aiText, fontSize: 13, fontWeight: 700,
         }}>
-          피드 남기기
+          {isAuthenticated ? '피드 남기기' : '로그인'}
         </span>
       </div>
       {error && <div style={{ fontSize: 12, color: theme.down }}>{error}</div>}
@@ -584,6 +589,14 @@ export default function PostFeed({ stockId, stockName }: Props) {
                   </div>
                 </div>
               ))}
+              {!isAuthenticated ? (
+                <div
+                  onClick={() => navigate('/login')}
+                  style={{ ...inputStyle, padding: '8px 12px', color: theme.textMuted, cursor: 'pointer' }}
+                >
+                  로그인하고 댓글 달기
+                </div>
+              ) : (
               <div style={{ display: 'flex', gap: 8 }}>
                 <input
                   value={commentDraft}
@@ -606,6 +619,7 @@ export default function PostFeed({ stockId, stockName }: Props) {
                   등록
                 </button>
               </div>
+              )}
             </div>
           )}
         </div>

@@ -2,11 +2,11 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
-from sqlalchemy import exists, func, select, text
+from sqlalchemy import exists, false, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, get_optional_user
 from app.core.uploads import POSTS, delete_image, image_exists, save_image
 from app.database import get_db
 from app.models.community import Post, PostComment, PostLike
@@ -36,13 +36,14 @@ PostSort = Literal["latest", "oldest", "popular"]
 
 
 def _load_posts(
-    db: Session, me: User, *where, limit: int | None = None, offset: int = 0, sort: PostSort = "latest"
+    db: Session, me: User | None, *where, limit: int | None = None, offset: int = 0, sort: PostSort = "latest"
 ) -> list[dict]:
     """글과 작성자·종목·좋아요 수·댓글 수·내가 좋아요 했는지를 한 번에 조회.
     sort: latest(최신순) / oldest(오래된순) / popular(좋아요, 같으면 댓글이 많은 순)."""
     like_count = select(func.count()).where(PostLike.post_id == Post.id).correlate(Post).scalar_subquery()
     comment_count = select(func.count()).where(PostComment.post_id == Post.id).correlate(Post).scalar_subquery()
-    liked_by_me = exists().where(PostLike.post_id == Post.id, PostLike.user_id == me.id).correlate(Post)
+    # 로그인 안 한 둘러보기면 좋아요·내 글 표시는 모두 false
+    liked_by_me = exists().where(PostLike.post_id == Post.id, PostLike.user_id == me.id).correlate(Post) if me else false()
 
     query = (
         select(Post, User.nickname, User.avatar_url, User.is_demo, Stock, like_count, comment_count, liked_by_me)
@@ -67,7 +68,7 @@ def _load_posts(
             "author": nickname,
             "author_avatar_url": avatar_url,
             "author_is_demo": is_demo,
-            "is_mine": post.user_id == me.id,
+            "is_mine": me is not None and post.user_id == me.id,
             "content": post.content,
             "image_url": post.image_url,
             "stock": {"id": stock.id, "code": stock.code, "name": stock.name} if stock else None,
@@ -99,13 +100,13 @@ def _get_post_or_404(db: Session, post_id: int) -> Post:
     return post
 
 
-def _comment_dict(comment: PostComment, nickname: str, me: User, is_demo: bool = False, avatar_url: str | None = None) -> dict:
+def _comment_dict(comment: PostComment, nickname: str, me: User | None, is_demo: bool = False, avatar_url: str | None = None) -> dict:
     return {
         "id": comment.id,
         "author": nickname,
         "author_avatar_url": avatar_url,
         "author_is_demo": is_demo,
-        "is_mine": comment.user_id == me.id,
+        "is_mine": me is not None and comment.user_id == me.id,
         "content": comment.content,
         "created_at": comment.created_at,
     }
@@ -119,7 +120,7 @@ def list_posts(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=50),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User | None = Depends(get_optional_user),
 ):
     """피드. stock_id를 주면 그 종목 글만. 이어 받기는 최신순이면 before_id(그보다 오래된 글),
     오래된순·인기순이면 offset(이미 받은 글 수)을 쓴다."""
@@ -137,7 +138,7 @@ def list_posts(
 def list_popular_posts(
     limit: int = Query(default=5, ge=1, le=20),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User | None = Depends(get_optional_user),
 ):
     """최근 7일 글 중 좋아요(같으면 댓글)가 많은 순."""
     data = _load_posts(db, current_user, TREND_WINDOW, limit=limit, sort="popular")
@@ -148,7 +149,7 @@ def list_popular_posts(
 def list_trending_stocks(
     limit: int = Query(default=5, ge=1, le=20),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User | None = Depends(get_optional_user),
 ):
     """최근 7일 동안 글이 많이 달린 종목."""
     post_count = func.count(Post.id)
@@ -271,7 +272,7 @@ def toggle_like(
 def list_comments(
     post_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User | None = Depends(get_optional_user),
 ):
     _get_post_or_404(db, post_id)
     rows = db.execute(

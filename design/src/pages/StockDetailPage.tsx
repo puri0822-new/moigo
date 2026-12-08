@@ -173,6 +173,10 @@ export default function StockDetailPage() {
   }, [isAuthenticated, stockId]);
 
   const toggleLike = async () => {
+    if (!isAuthenticated) {
+      showToast('로그인이 필요합니다', false);
+      return;
+    }
     if (stockId === null) return;
     const next = !liked;
     setLiked(next);
