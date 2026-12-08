@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from app.database import get_db
@@ -11,15 +12,41 @@ from app.core.firebase import verify_google_token
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def nickname_taken(db: Session, nickname: str, exclude_user_id: int | None = None) -> bool:
+    # 대소문자만 다른 닉네임도 같은 닉네임으로 본다
+    query = db.query(User.id).filter(func.lower(User.nickname) == nickname.lower())
+    if exclude_user_id is not None:
+        query = query.filter(User.id != exclude_user_id)
+    return query.first() is not None
+
+
+@router.get("/nickname-check")
+def nickname_check(nickname: str = Query(...), db: Session = Depends(get_db)):
+    nickname = nickname.strip()
+    if not nickname:
+        raise HTTPException(status_code=400, detail="닉네임을 입력해 주세요")
+    available = not nickname_taken(db, nickname)
+    return {
+        "success": True,
+        "data": {"nickname": nickname, "available": available},
+        "message": "사용 가능한 닉네임입니다" if available else "이미 사용 중인 닉네임입니다",
+    }
+
+
 @router.post("/signup", status_code=201)
 def signup(body: SignupRequest, db: Session = Depends(get_db)):
     if db.query(User).filter(User.email == body.email).first():
         raise HTTPException(status_code=409, detail="이미 사용 중인 이메일입니다")
+    nickname = body.nickname.strip()
+    if not nickname:
+        raise HTTPException(status_code=400, detail="닉네임을 입력해 주세요")
+    if nickname_taken(db, nickname):
+        raise HTTPException(status_code=409, detail="이미 사용 중인 닉네임입니다")
 
     user = User(
         email=body.email,
         password_hash=hash_password(body.password),
-        nickname=body.nickname,
+        nickname=nickname,
         login_type="LOCAL",
         marketing_agreed=body.marketing_agreed,
     )

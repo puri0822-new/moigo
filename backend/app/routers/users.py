@@ -8,6 +8,7 @@ from app.core.security import hash_password, verify_password
 from app.core.uploads import AVATARS, delete_image, save_image
 from app.database import get_db
 from app.models.user import User
+from app.routers.auth import nickname_taken
 from app.schemas.common import ApiResponse
 from app.schemas.user import MyProfile, PasswordChangeRequest, ProfileUpdateRequest, WithdrawRequest
 
@@ -54,6 +55,9 @@ def update_me(body: ProfileUpdateRequest, user: User = Depends(get_current_user)
             raise HTTPException(status_code=400, detail="닉네임을 입력해 주세요")
         if len(nickname) > NICKNAME_MAX:
             raise HTTPException(status_code=400, detail=f"닉네임은 {NICKNAME_MAX}자 이하여야 합니다")
+        # 자기 닉네임 그대로(대소문자만 바꾸는 것 포함)는 허용한다
+        if nickname_taken(db, nickname, exclude_user_id=user.id):
+            raise HTTPException(status_code=409, detail="이미 사용 중인 닉네임입니다")
         user.nickname = nickname
     if body.marketing_agreed is not None:
         user.marketing_agreed = body.marketing_agreed

@@ -6,6 +6,25 @@ import { API_BASE_URL } from '../lib/api';
 import TermsModal from '../components/TermsModal';
 import type { TermsKind } from '../data/terms';
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// 길이와 문자 종류(소문자·대문자·숫자·특수문자)로 0~4점을 매긴다
+function passwordScore(pw: string): number {
+  if (pw.length < 8) return pw ? 1 : 0;
+  const kinds = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(re => re.test(pw)).length;
+  let score = kinds >= 3 ? 3 : 2;
+  if (kinds >= 3 && pw.length >= 12) score = 4;
+  return score;
+}
+
+const STRENGTH_LEVELS = [
+  { label: '', color: '' },
+  { label: '약함', color: '#ef4444' },
+  { label: '보통', color: '#f59e0b' },
+  { label: '강함', color: '#22c55e' },
+  { label: '매우 강함', color: '#16a34a' },
+];
+
 export default function SignupPage() {
   const { theme, mode, toggle } = useTheme();
   const navigate = useNavigate();
@@ -20,6 +39,17 @@ export default function SignupPage() {
   const [marketingAgreed, setMarketingAgreed] = useState(false);
   const [error, setError] = useState('');
   const [openTerms, setOpenTerms] = useState<TermsKind | null>(null);
+  // 입력 도중에는 경고를 띄우지 않고, 칸을 벗어난 뒤부터 보여 준다
+  const [emailTouched, setEmailTouched] = useState(false);
+
+  // 중복확인을 마친 닉네임과 결과. 닉네임을 고치면 다시 확인해야 한다
+  const [nicknameCheck, setNicknameCheck] = useState<{ nickname: string; available: boolean; message: string } | null>(null);
+  const [nicknameChecking, setNicknameChecking] = useState(false);
+  const nicknameStatus = nicknameCheck && nicknameCheck.nickname === nickname.trim() ? nicknameCheck : null;
+
+  const emailInvalid = emailTouched && email !== '' && !EMAIL_PATTERN.test(email);
+  const strengthScore = passwordScore(password);
+  const strength = STRENGTH_LEVELS[strengthScore];
 
   const handleAllAgree = (checked: boolean) => {
     setAllAgreed(checked);
@@ -40,16 +70,45 @@ export default function SignupPage() {
     }
   };
 
+  const handleNicknameCheck = async () => {
+    const target = nickname.trim();
+    if (!target || nicknameChecking) return;
+    setNicknameChecking(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/nickname-check?nickname=${encodeURIComponent(target)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        setNicknameCheck({ nickname: target, available: false, message: data.message || data.detail || '닉네임을 확인하지 못했습니다' });
+        return;
+      }
+      setNicknameCheck({ nickname: target, available: data.data.available, message: data.message });
+    } catch {
+      setNicknameCheck({ nickname: target, available: false, message: '서버 연결에 실패했습니다' });
+    } finally {
+      setNicknameChecking(false);
+    }
+  };
+
   const handleSubmit = async () => {
     setError('');
     if (!email || !password || !passwordConfirm || !nickname) {
       setError('모든 필드를 입력해주세요'); return;
+    }
+    if (!EMAIL_PATTERN.test(email)) {
+      setEmailTouched(true);
+      setError('올바른 이메일 형식이 아닙니다'); return;
     }
     if (password !== passwordConfirm) {
       setError('비밀번호가 일치하지 않습니다'); return;
     }
     if (password.length < 8) {
       setError('비밀번호는 8자 이상이어야 합니다'); return;
+    }
+    if (!nicknameStatus) {
+      setError('닉네임 중복확인을 해주세요'); return;
+    }
+    if (!nicknameStatus.available) {
+      setError('다른 닉네임을 입력해주세요'); return;
     }
     if (!termsAgreed || !privacyAgreed) {
       setError('필수 약관에 동의해주세요'); return;
@@ -159,9 +218,13 @@ export default function SignupPage() {
               type="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
+              onBlur={() => setEmailTouched(true)}
               placeholder="이메일을 입력하세요"
-              style={inputStyle}
+              style={{ ...inputStyle, borderColor: emailInvalid ? '#ef4444' : theme.border }}
             />
+            {emailInvalid && (
+              <span style={{ fontSize: 12, color: '#ef4444' }}>올바른 이메일 형식이 아닙니다 (예: name@example.com)</span>
+            )}
           </div>
 
           {/* 비밀번호 */}
@@ -174,6 +237,28 @@ export default function SignupPage() {
               placeholder="8자 이상 입력하세요"
               style={inputStyle}
             />
+            {password && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ flex: 1, display: 'flex', gap: 4 }}>
+                  {[1, 2, 3, 4].map(i => (
+                    <div
+                      key={i}
+                      style={{
+                        flex: 1, height: 4, borderRadius: 2,
+                        background: i <= strengthScore ? strength.color : theme.border,
+                        transition: 'background 0.2s',
+                      }}
+                    />
+                  ))}
+                </div>
+                <span style={{ fontSize: 12, fontWeight: 600, color: strength.color, minWidth: 52, textAlign: 'right' }}>
+                  {strength.label}
+                </span>
+              </div>
+            )}
+            {password && password.length < 8 && (
+              <span style={{ fontSize: 12, color: theme.textMuted }}>8자 이상 입력해주세요</span>
+            )}
           </div>
 
           {/* 비밀번호 확인 */}
@@ -197,13 +282,38 @@ export default function SignupPage() {
           {/* 닉네임 */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label style={{ fontSize: 13, fontWeight: 600, color: theme.textMuted }}>닉네임</label>
-            <input
-              type="text"
-              value={nickname}
-              onChange={e => setNickname(e.target.value)}
-              placeholder="닉네임을 입력하세요"
-              style={inputStyle}
-            />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                type="text"
+                value={nickname}
+                onChange={e => setNickname(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') handleNicknameCheck(); }}
+                placeholder="닉네임을 입력하세요"
+                style={{
+                  ...inputStyle, flex: 1, minWidth: 0,
+                  borderColor: nicknameStatus ? (nicknameStatus.available ? '#22c55e' : '#ef4444') : theme.border,
+                }}
+              />
+              <button
+                type="button"
+                onClick={handleNicknameCheck}
+                disabled={!nickname.trim() || nicknameChecking}
+                style={{
+                  padding: '0 14px', borderRadius: 9, flexShrink: 0,
+                  border: `1px solid ${theme.ai}`, background: 'transparent', color: theme.ai,
+                  fontSize: 13, fontWeight: 700, fontFamily: 'inherit',
+                  cursor: !nickname.trim() || nicknameChecking ? 'default' : 'pointer',
+                  opacity: !nickname.trim() || nicknameChecking ? 0.5 : 1,
+                }}
+              >
+                {nicknameChecking ? '확인 중…' : '중복확인'}
+              </button>
+            </div>
+            {nicknameStatus && (
+              <span style={{ fontSize: 12, color: nicknameStatus.available ? '#22c55e' : '#ef4444' }}>
+                {nicknameStatus.message}
+              </span>
+            )}
           </div>
 
           {/* 약관 동의 */}
